@@ -177,9 +177,18 @@ func parseNumericString(s, currency string) (float64, error) {
 	s = strings.TrimSpace(s)
 
 	// Hapus whitespace biasa dan whitespace unicode yang sering muncul dari copy-paste.
-	for _, ws := range []string{" ", "\t", "\n", "\r", "\u00A0", "\u202F", "\u2009"} {
-		s = strings.ReplaceAll(s, ws, "")
-	}
+	// Menggunakan strings.NewReplacer untuk single-pass penggantian ( lebih cepat
+	// dari 7 x strings.ReplaceAll terpisah ).
+	replacer := strings.NewReplacer(
+		" ", "",
+		"\t", "",
+		"\n", "",
+		"\r", "",
+		"\u00A0", "",
+		"\u202F", "",
+		"\u2009", "",
+	)
+	s = replacer.Replace(s)
 
 	negative := false
 
