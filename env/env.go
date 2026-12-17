@@ -6,7 +6,7 @@ import (
 	"strings"
 )
 
-// GetEnv mengambil value dari environment variable. 
+// GetEnv mengambil value dari environment variable.
 // Jika kosong atau tidak ada, kembalikan defaultValue.
 func GetEnv(key, defaultValue string) string {
 	if value, exists := os.LookupEnv(key); exists && value != "" {

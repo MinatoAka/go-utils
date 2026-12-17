@@ -11,10 +11,10 @@ func TestGetEnv(t *testing.T) {
 	t.Setenv("TEST_KEY", "rahasia")
 
 	tests := []struct {
-		name    string
-		key     string
-		def     string
-		want    string
+		name string
+		key  string
+		def  string
+		want string
 	}{
 		{"Ada di env", "TEST_KEY", "default", "rahasia"},
 		{"Tidak ada di env", "MISSING_KEY", "default", "default"},
@@ -38,7 +38,7 @@ func TestLoadDotEnv(t *testing.T) {
 	// Bikin file .env sementara
 	dir := t.TempDir()
 	envPath := filepath.Join(dir, ".env")
-	
+
 	content := "DB_HOST=localhost\n# Ini komentar\nDB_PORT=5432\n"
 	if err := os.WriteFile(envPath, []byte(content), 0644); err != nil {
 		t.Fatal(err)

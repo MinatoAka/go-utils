@@ -2,6 +2,8 @@ package json
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 )
@@ -19,16 +21,13 @@ func Read[T any](path string) (T, error) {
 	return result, err
 }
 
-// Write menulis struct ke file JSON dengan kecepatan maksimal (Atomic Write).
-// File JSON akan berupa satu baris panjang (tanpa pretty-print) agar sangat cepat.
-func Write[T any](path string, v T) error {
-	data, err := json.Marshal(v) // <-- Pakai Marshal, bukan MarshalIndent
-	if err != nil {
-		return err
-	}
-
+// writeAtomic menulis JSON ke file secara atomik: encode langsung ke file
+// temp di direktori yang sama (tanpa menahan seluruh []byte di RAM), lalu
+// rename. Sengaja tanpa fsync demi kecepatan maksimal (trade-off: daya
+// hilang mendadak bisa meninggalkan file temp, tapi file tujuan tidak
+// pernah korup).
+func writeAtomic(path string, encode func(enc *json.Encoder) error) error {
 	dir := filepath.Dir(path)
-	// Gunakan permission 0700 agar hanya user yang bisa akses foldernya
 	if err := os.MkdirAll(dir, 0700); err != nil {
 		return err
 	}
@@ -40,35 +39,53 @@ func Write[T any](path string, v T) error {
 	tmpName := tmp.Name()
 	defer os.Remove(tmpName)
 
-	// Set permission file ke 0600 (rahasia)
 	if err := tmp.Chmod(0600); err != nil {
 		tmp.Close()
 		return err
 	}
 
-	if _, err := tmp.Write(data); err != nil {
+	if err := encode(json.NewEncoder(tmp)); err != nil {
 		tmp.Close()
 		return err
 	}
-	
-	// HAPUS tmp.Sync() DEMI KECEPATAN MAKSIMAL
-	tmp.Close()
 
+	if err := tmp.Close(); err != nil {
+		return err
+	}
 	return os.Rename(tmpName, path)
 }
 
+// Write menulis struct ke file JSON satu baris (tanpa pretty-print) secepat mungkin.
+func Write[T any](path string, v T) error {
+	return writeAtomic(path, func(enc *json.Encoder) error {
+		return enc.Encode(v)
+	})
+}
+
+// WritePretty menulis struct ke file JSON dengan format rapi (indented).
+// Gunakan ini hanya untuk file yang butuh dibaca manusia (misal config atau debug).
+func WritePretty[T any](path string, v T) error {
+	return writeAtomic(path, func(enc *json.Encoder) error {
+		enc.SetIndent("", "  ")
+		return enc.Encode(v)
+	})
+}
+
 // LoadOrCreate membaca file, atau membuat file baru dengan nilai default jika belum ada.
-// Sangat berguna untuk inisialisasi
+// Sangat berguna untuk inisialisasi.
 func LoadOrCreate[T any](path string, defaultVal T) (T, error) {
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		// File belum ada, tulis nilai default
-		if err := Write(path, defaultVal); err != nil {
-			return defaultVal, err
-		}
-		return defaultVal, nil
+	result, err := Read[T](path)
+	if err == nil {
+		return result, nil
 	}
-	// File sudah ada, baca
-	return Read[T](path)
+	if !errors.Is(err, fs.ErrNotExist) {
+		return result, err
+	}
+	// File belum ada, tulis nilai default.
+	if err := Write(path, defaultVal); err != nil {
+		return defaultVal, err
+	}
+	return defaultVal, nil
 }
 
 // Update adalah fungsi "Read-Modify-Write" untuk mengubah sebagian data dengan aman.
@@ -94,38 +111,4 @@ func MarshalPretty[T any](v T) (string, error) {
 		return "", err
 	}
 	return string(data), nil
-}
-
-// WritePretty menulis struct ke file JSON dengan format rapi (indented).
-// Gunakan ini hanya untuk file yang butuh dibaca manusia (misal config atau debug).
-func WritePretty[T any](path string, v T) error {
-	data, err := json.MarshalIndent(v, "", "  ")
-	if err != nil {
-		return err
-	}
-
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
-	}
-
-	tmp, err := os.CreateTemp(dir, ".json-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmpName := tmp.Name()
-	defer os.Remove(tmpName)
-
-	if err := tmp.Chmod(0600); err != nil {
-		tmp.Close()
-		return err
-	}
-
-	if _, err := tmp.Write(data); err != nil {
-		tmp.Close()
-		return err
-	}
-	
-	tmp.Close()
-	return os.Rename(tmpName, path)
 }
