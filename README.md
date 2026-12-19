@@ -18,6 +18,14 @@ Kumpulan utilitas Go ringan untuk membantu tugas-tugas umum seperti format mata 
 - **Unit tests** — tersedia untuk setiap package
 - **Tanpa dependency eksternal** — hanya menggunakan Go standard library
 
+## Catatan rilis
+
+### v1.1.6 — optimasi performa (API publik tidak berubah)
+
+- **json**: `Write`/`WritePretty` kini encode streaming langsung ke file temp via `json.Encoder` (tidak lagi menahan seluruh hasil marshal sebagai `[]byte`); `LoadOrCreate` memakai `errors.Is(err, fs.ErrNotExist)`.
+- **console**: typewriter tidak lagi memakai `fmt.Printf` per karakter — buffer UTF-8 dipakai ulang dan ditulis langsung ke stdout.
+- **currency**: pembersihan whitespace saat parsing string numerik kini satu lintasan `strings.NewReplacer` (sebelumnya 7× `ReplaceAll`).
+
 ## Instalasi
 
 ```bash
